@@ -1,0 +1,524 @@
+{
+  "info": {
+    "name": "Swagger Petstore API regression",
+    "description": "Create, read, update, read, delete and verify deletion for a generated pet.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://petstore3.swagger.io/api/v3",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Create pet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/pet",
+        "body": {
+          "mode": "raw",
+          "raw": "{{createdPet}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Use 52 random bits and keep the ID within the JavaScript safe integer range.",
+              "const guid = pm.variables.replaceIn('{{$guid}}');",
+              "const randomBits = parseInt(guid.replace(/-/g, '').slice(0, 13), 16);",
+              "const id = 2 ** 52 + randomBits;",
+              "const created = {",
+              "    id,",
+              "    name: 'qa-pet-' + guid,",
+              "    photoUrls: ['https://example.com/pets/' + guid],",
+              "    status: 'available'",
+              "};",
+              "const updated = { ...created, name: created.name + '-updated', status: 'sold' };",
+              "",
+              "pm.variables.set('petId', String(id));",
+              "pm.variables.set('createdPet', JSON.stringify(created));",
+              "pm.variables.set('updatedPet', JSON.stringify(updated));",
+              "console.info('Petstore run petId: ' + id);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const petSchema = {",
+              "    \"required\": [",
+              "        \"name\",",
+              "        \"photoUrls\"",
+              "    ],",
+              "    \"type\": \"object\",",
+              "    \"properties\": {",
+              "        \"id\": {",
+              "            \"type\": \"integer\"",
+              "        },",
+              "        \"name\": {",
+              "            \"type\": \"string\"",
+              "        },",
+              "        \"category\": {",
+              "            \"type\": \"object\",",
+              "            \"properties\": {",
+              "                \"id\": {",
+              "                    \"type\": \"integer\"",
+              "                },",
+              "                \"name\": {",
+              "                    \"type\": \"string\"",
+              "                }",
+              "            }",
+              "        },",
+              "        \"photoUrls\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"string\"",
+              "            }",
+              "        },",
+              "        \"tags\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"object\",",
+              "                \"properties\": {",
+              "                    \"id\": {",
+              "                        \"type\": \"integer\"",
+              "                    },",
+              "                    \"name\": {",
+              "                        \"type\": \"string\"",
+              "                    }",
+              "                }",
+              "            }",
+              "        },",
+              "        \"status\": {",
+              "            \"type\": \"string\",",
+              "            \"description\": \"pet status in the store\",",
+              "            \"enum\": [",
+              "                \"available\",",
+              "                \"pending\",",
+              "                \"sold\"",
+              "            ]",
+              "        }",
+              "    }",
+              "};",
+              "",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Response matches the OpenAPI Pet schema', () => {",
+              "    pm.response.to.be.json;",
+              "    pm.response.to.have.jsonSchema(petSchema);",
+              "});",
+              "pm.test('Response matches the submitted pet data', () => {",
+              "    const expected = JSON.parse(pm.variables.get('createdPet'));",
+              "    const actual = pm.response.json();",
+              "    pm.expect(actual.id, 'id').to.equal(expected.id);",
+              "    pm.expect(actual.name, 'name').to.equal(expected.name);",
+              "    pm.expect(actual.status, 'status').to.equal(expected.status);",
+              "    pm.expect(actual.photoUrls, 'photoUrls').to.deep.equal(expected.photoUrls);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Get created pet",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/pet/{{petId}}"
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const petSchema = {",
+              "    \"required\": [",
+              "        \"name\",",
+              "        \"photoUrls\"",
+              "    ],",
+              "    \"type\": \"object\",",
+              "    \"properties\": {",
+              "        \"id\": {",
+              "            \"type\": \"integer\"",
+              "        },",
+              "        \"name\": {",
+              "            \"type\": \"string\"",
+              "        },",
+              "        \"category\": {",
+              "            \"type\": \"object\",",
+              "            \"properties\": {",
+              "                \"id\": {",
+              "                    \"type\": \"integer\"",
+              "                },",
+              "                \"name\": {",
+              "                    \"type\": \"string\"",
+              "                }",
+              "            }",
+              "        },",
+              "        \"photoUrls\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"string\"",
+              "            }",
+              "        },",
+              "        \"tags\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"object\",",
+              "                \"properties\": {",
+              "                    \"id\": {",
+              "                        \"type\": \"integer\"",
+              "                    },",
+              "                    \"name\": {",
+              "                        \"type\": \"string\"",
+              "                    }",
+              "                }",
+              "            }",
+              "        },",
+              "        \"status\": {",
+              "            \"type\": \"string\",",
+              "            \"description\": \"pet status in the store\",",
+              "            \"enum\": [",
+              "                \"available\",",
+              "                \"pending\",",
+              "                \"sold\"",
+              "            ]",
+              "        }",
+              "    }",
+              "};",
+              "",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Response matches the OpenAPI Pet schema', () => {",
+              "    pm.response.to.be.json;",
+              "    pm.response.to.have.jsonSchema(petSchema);",
+              "});",
+              "pm.test('Response matches the submitted pet data', () => {",
+              "    const expected = JSON.parse(pm.variables.get('createdPet'));",
+              "    const actual = pm.response.json();",
+              "    pm.expect(actual.id, 'id').to.equal(expected.id);",
+              "    pm.expect(actual.name, 'name').to.equal(expected.name);",
+              "    pm.expect(actual.status, 'status').to.equal(expected.status);",
+              "    pm.expect(actual.photoUrls, 'photoUrls').to.deep.equal(expected.photoUrls);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Update pet",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/pet",
+        "body": {
+          "mode": "raw",
+          "raw": "{{updatedPet}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const petSchema = {",
+              "    \"required\": [",
+              "        \"name\",",
+              "        \"photoUrls\"",
+              "    ],",
+              "    \"type\": \"object\",",
+              "    \"properties\": {",
+              "        \"id\": {",
+              "            \"type\": \"integer\"",
+              "        },",
+              "        \"name\": {",
+              "            \"type\": \"string\"",
+              "        },",
+              "        \"category\": {",
+              "            \"type\": \"object\",",
+              "            \"properties\": {",
+              "                \"id\": {",
+              "                    \"type\": \"integer\"",
+              "                },",
+              "                \"name\": {",
+              "                    \"type\": \"string\"",
+              "                }",
+              "            }",
+              "        },",
+              "        \"photoUrls\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"string\"",
+              "            }",
+              "        },",
+              "        \"tags\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"object\",",
+              "                \"properties\": {",
+              "                    \"id\": {",
+              "                        \"type\": \"integer\"",
+              "                    },",
+              "                    \"name\": {",
+              "                        \"type\": \"string\"",
+              "                    }",
+              "                }",
+              "            }",
+              "        },",
+              "        \"status\": {",
+              "            \"type\": \"string\",",
+              "            \"description\": \"pet status in the store\",",
+              "            \"enum\": [",
+              "                \"available\",",
+              "                \"pending\",",
+              "                \"sold\"",
+              "            ]",
+              "        }",
+              "    }",
+              "};",
+              "",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Response matches the OpenAPI Pet schema', () => {",
+              "    pm.response.to.be.json;",
+              "    pm.response.to.have.jsonSchema(petSchema);",
+              "});",
+              "pm.test('Response matches the submitted pet data', () => {",
+              "    const expected = JSON.parse(pm.variables.get('updatedPet'));",
+              "    const actual = pm.response.json();",
+              "    pm.expect(actual.id, 'id').to.equal(expected.id);",
+              "    pm.expect(actual.name, 'name').to.equal(expected.name);",
+              "    pm.expect(actual.status, 'status').to.equal(expected.status);",
+              "    pm.expect(actual.photoUrls, 'photoUrls').to.deep.equal(expected.photoUrls);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Get updated pet",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/pet/{{petId}}"
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const petSchema = {",
+              "    \"required\": [",
+              "        \"name\",",
+              "        \"photoUrls\"",
+              "    ],",
+              "    \"type\": \"object\",",
+              "    \"properties\": {",
+              "        \"id\": {",
+              "            \"type\": \"integer\"",
+              "        },",
+              "        \"name\": {",
+              "            \"type\": \"string\"",
+              "        },",
+              "        \"category\": {",
+              "            \"type\": \"object\",",
+              "            \"properties\": {",
+              "                \"id\": {",
+              "                    \"type\": \"integer\"",
+              "                },",
+              "                \"name\": {",
+              "                    \"type\": \"string\"",
+              "                }",
+              "            }",
+              "        },",
+              "        \"photoUrls\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"string\"",
+              "            }",
+              "        },",
+              "        \"tags\": {",
+              "            \"type\": \"array\",",
+              "            \"items\": {",
+              "                \"type\": \"object\",",
+              "                \"properties\": {",
+              "                    \"id\": {",
+              "                        \"type\": \"integer\"",
+              "                    },",
+              "                    \"name\": {",
+              "                        \"type\": \"string\"",
+              "                    }",
+              "                }",
+              "            }",
+              "        },",
+              "        \"status\": {",
+              "            \"type\": \"string\",",
+              "            \"description\": \"pet status in the store\",",
+              "            \"enum\": [",
+              "                \"available\",",
+              "                \"pending\",",
+              "                \"sold\"",
+              "            ]",
+              "        }",
+              "    }",
+              "};",
+              "",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Response matches the OpenAPI Pet schema', () => {",
+              "    pm.response.to.be.json;",
+              "    pm.response.to.have.jsonSchema(petSchema);",
+              "});",
+              "pm.test('Response matches the submitted pet data', () => {",
+              "    const expected = JSON.parse(pm.variables.get('updatedPet'));",
+              "    const actual = pm.response.json();",
+              "    pm.expect(actual.id, 'id').to.equal(expected.id);",
+              "    pm.expect(actual.name, 'name').to.equal(expected.name);",
+              "    pm.expect(actual.status, 'status').to.equal(expected.status);",
+              "    pm.expect(actual.photoUrls, 'photoUrls').to.deep.equal(expected.photoUrls);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Delete pet",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/pet/{{petId}}"
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// OpenAPI describes HTTP 200 without specifying response content.",
+              "pm.test('HTTP 200 from DELETE for the generated pet ID', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const expected = JSON.parse(pm.variables.get('createdPet'));",
+              "    pm.expect(pm.variables.replaceIn(pm.request.url.toString()))",
+              "        .to.equal(pm.variables.replaceIn('{{baseUrl}}') + '/pet/' + expected.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Verify deletion",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/pet/{{petId}}"
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// OpenAPI describes HTTP 404 without specifying response content.",
+              "pm.test('GET for the generated pet ID returns HTTP 404', () => {",
+              "    pm.response.to.have.status(404);",
+              "    const expected = JSON.parse(pm.variables.get('createdPet'));",
+              "    pm.expect(pm.variables.replaceIn(pm.request.url.toString()))",
+              "        .to.equal(pm.variables.replaceIn('{{baseUrl}}') + '/pet/' + expected.id);",
+              "});",
+              "",
+              "// Retry cleanup only if the public server still returns this run's record.",
+              "if (pm.response.code === 200) {",
+              "    const actual = pm.response.json();",
+              "    const created = JSON.parse(pm.variables.get('createdPet'));",
+              "    const updated = JSON.parse(pm.variables.get('updatedPet'));",
+              "    const ownsRecord = actual.id === created.id",
+              "        && (actual.name === created.name || actual.name === updated.name);",
+              "    pm.test('Record still present belongs to this run', () => {",
+              "        pm.expect(ownsRecord).to.equal(true);",
+              "    });",
+              "    if (ownsRecord) {",
+              "        const url = pm.variables.replaceIn(pm.request.url.toString());",
+              "        pm.sendRequest({ url, method: 'DELETE' }, (deleteError) => {",
+              "            pm.sendRequest(url, (getError, response) => {",
+              "                pm.test('Cleanup retry leaves the pet absent', () => {",
+              "                    pm.expect(deleteError).to.not.exist;",
+              "                    pm.expect(getError).to.not.exist;",
+              "                    pm.expect(response).to.have.property('code', 404);",
+              "                });",
+              "            });",
+              "        });",
+              "    }",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
