@@ -25,7 +25,7 @@ Generated output in `results/` and `reports/` is ignored by Git.
 The [Newman workflow](https://github.com/adrianakhalina-design/ai-api-testing/actions/workflows/newman.yml)
 runs on changes to the collection or workflow on `main`, and can also be started with **Run workflow**.
 
-Each run publishes `newman-report` (JSON) and `newman-html-report` (HTML) as
+Each Newman run publishes `newman-report` (JSON) and `newman-html-report` (HTML) as
 downloadable artifacts. Unzip the HTML artifact and open `index.html` in a browser.
 On `main`, the deploy job publishes the HTML report to
 [GitHub Pages](https://adrianakhalina-design.github.io/ai-api-testing/).
@@ -34,3 +34,28 @@ The site shows the latest deployed run. Use the run's artifacts for historical r
 Failed assertions keep the regression job failed. Generated reports are still
 uploaded, and the HTML report is deployed from `main` when available. Request
 and response headers and bodies are excluded from the public HTML report.
+
+## Weekly Jira gate
+
+GitHub Actions checks Jira every Monday at 21:00 UTC. The gate searches the QA Testing
+project on `rdtesting.atlassian.net` and lists matching issue links in the workflow run summary.
+
+```jql
+project = SCRUM AND labels = "api-testing" AND status = "Ready for QA" ORDER BY key ASC
+```
+
+A scheduled run starts Newman when at least one issue matches. An authenticated empty
+result skips Newman and Pages publishing. Missing secrets, failed authentication or
+a failed Jira search fail the gate and prevent Newman from starting. Push runs and
+manual runs with **jira_gate** unchecked bypass Jira. To test the gate manually,
+select **Run workflow** and check **jira_gate**.
+
+Set these repository secrets with GitHub CLI. Enter the Atlassian account email used
+to create the API token for `JIRA_EMAIL`, and that account's Atlassian API token for
+`JIRA_API_TOKEN`. The account needs Browse Projects access to `SCRUM` and visibility
+of the issues. Use a token without scopes for Basic auth against the site URL.
+
+```sh
+gh secret set JIRA_EMAIL --repo adrianakhalina-design/ai-api-testing
+gh secret set JIRA_API_TOKEN --repo adrianakhalina-design/ai-api-testing
+```
