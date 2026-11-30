@@ -6,13 +6,117 @@ name: API regression (Newman)
     paths:
       - collections/petstore-collection.json
       - .github/workflows/newman.yml
+  schedule:
+    - cron: '0 21 * * 1'
   workflow_dispatch:
+    inputs:
+      jira_gate:
+        description: Check Jira before running Newman
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  jira-gate:
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.jira_gate) }}
+    runs-on: ubuntu-latest
+    outputs:
+      has-tickets: ${{ steps.search.outputs.has-tickets }}
+    steps:
+      - name: Authenticate and search Jira
+        id: search
+        env:
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        shell: python
+        run: |
+          import base64
+          import http.client
+          import json
+          import os
+          import re
+
+          def fail(message):
+              print(f"::error::{message}")
+              raise SystemExit(1)
+
+          missing = [name for name in ("JIRA_EMAIL", "JIRA_API_TOKEN") if not os.environ.get(name, "").strip()]
+          if missing:
+              fail("Missing Jira repository secrets: " + ", ".join(missing))
+
+          credentials = base64.b64encode(
+              (os.environ["JIRA_EMAIL"] + ":" + os.environ["JIRA_API_TOKEN"]).encode()
+          ).decode()
+          print(f"::add-mask::{credentials}", flush=True)
+
+          host = "rdtesting.atlassian.net"
+          headers = {"Accept": "application/json", "Authorization": f"Basic {credentials}"}
+          jql = 'project = SCRUM AND labels = "api-testing" AND status = "Ready for QA" ORDER BY key ASC'
+
+          def jira(method, path, body=None):
+              connection = http.client.HTTPSConnection(host, timeout=30)
+              try:
+                  request_headers = headers.copy()
+                  if body is not None:
+                      request_headers["Content-Type"] = "application/json"
+                  connection.request(method, path, body=json.dumps(body) if body is not None else None,
+                                     headers=request_headers)
+                  response = connection.getresponse()
+                  if response.status != 200:
+                      fail(f"Jira {path} returned HTTP {response.status}. Check the credentials and Jira access.")
+                  payload = json.load(response)
+              except (OSError, http.client.HTTPException, ValueError):
+                  fail(f"Jira {path} did not return a valid JSON response.")
+              finally:
+                  connection.close()
+              if not isinstance(payload, dict):
+                  fail(f"Jira {path} returned an unexpected response.")
+              return payload
+
+          identity = jira("GET", "/rest/api/3/myself")
+          account_id = identity.get("accountId")
+          if not isinstance(account_id, str) or not account_id.strip() or identity.get("active") is not True:
+              fail("Jira /myself did not identify an active account. Check JIRA_EMAIL and JIRA_API_TOKEN.")
+
+          search = {"jql": jql, "fields": ["summary"], "maxResults": 100}
+          keys = set()
+          seen_tokens = set()
+          while True:
+              page = jira("POST", "/rest/api/3/search/jql", search)
+              issues = page.get("issues")
+              if not isinstance(issues, list):
+                  fail("Jira search response is missing the issues array.")
+              for issue in issues:
+                  key = issue.get("key") if isinstance(issue, dict) else None
+                  if not isinstance(key, str) or not re.fullmatch(r"SCRUM-[0-9]+", key):
+                      fail("Jira search returned an unexpected issue key.")
+                  keys.add(key)
+              if page.get("isLast") is True:
+                  break
+              token = page.get("nextPageToken")
+              if not isinstance(token, str) or not token or token in seen_tokens:
+                  fail("Jira search returned invalid pagination.")
+              seen_tokens.add(token)
+              search["nextPageToken"] = token
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Jira gate", "", f"JQL: `{jql}`", "", sep="\n", file=summary)
+              print(f"Matching tickets: **{len(keys)}**", "", sep="\n", file=summary)
+              for key in sorted(keys, key=lambda key: int(key.split("-")[1])):
+                  print(f"- [{key}](https://{host}/browse/{key})", file=summary)
+              if not keys:
+                  print("Newman skipped because no tickets matched.", file=summary)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"has-tickets={'true' if keys else 'false'}", file=output)
+
   regression:
+    needs: jira-gate
+    if: >-
+      ${{ !cancelled() && (needs.jira-gate.result == 'skipped' ||
+      (needs.jira-gate.result == 'success' && needs.jira-gate.outputs.has-tickets == 'true')) }}
     runs-on: ubuntu-latest
     outputs:
       pages-artifact: ${{ steps.pages.outputs.artifact_id }}
@@ -24,6 +128,7 @@ jobs:
       - name: Install Newman and HTML reporter
         run: npm install --global newman@6 newman-reporter-htmlextra@1.23.1
       - name: Run Newman
+        id: newman
         run: |
           mkdir -p results reports
           newman run collections/petstore-collection.json \
@@ -32,14 +137,14 @@ jobs:
             --reporter-htmlextra-export reports/index.html \
             --reporter-htmlextra-skipSensitiveData
       - name: Upload Newman JSON report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.newman.outcome != 'skipped' && steps.newman.outcome != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: newman-report
           path: results/newman.json
           if-no-files-found: error
       - name: Upload Newman HTML report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.newman.outcome != 'skipped' && steps.newman.outcome != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: newman-html-report
@@ -47,12 +152,12 @@ jobs:
           if-no-files-found: error
       - name: Upload site for GitHub Pages
         id: pages
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && hashFiles('reports/index.html') != '' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.newman.outcome != 'skipped' && hashFiles('reports/index.html') != '' }}
         uses: actions/upload-pages-artifact@v3
         with:
           path: reports
 
-  deploy:
+  publish-report:
     needs: regression
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.regression.outputs.pages-artifact != '' }}
     runs-on: ubuntu-latest
