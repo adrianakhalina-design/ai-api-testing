@@ -14,17 +14,23 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-latest
+    outputs:
+      pages-artifact: ${{ steps.pages.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Install Newman and HTML reporter
+        run: npm install --global newman@6 newman-reporter-htmlextra@1.23.1
       - name: Run Newman
         run: |
-          mkdir -p results
-          npx --yes newman@6 run collections/petstore-collection.json \
-            --reporters cli,json \
-            --reporter-json-export results/newman.json
+          mkdir -p results reports
+          newman run collections/petstore-collection.json \
+            --reporters cli,json,htmlextra \
+            --reporter-json-export results/newman.json \
+            --reporter-htmlextra-export reports/index.html \
+            --reporter-htmlextra-skipSensitiveData
       - name: Upload Newman JSON report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -32,3 +38,33 @@ jobs:
           name: newman-report
           path: results/newman.json
           if-no-files-found: error
+      - name: Upload Newman HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-html-report
+          path: reports/index.html
+          if-no-files-found: error
+      - name: Upload site for GitHub Pages
+        id: pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && hashFiles('reports/index.html') != '' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: reports
+
+  deploy:
+    needs: regression
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.regression.outputs.pages-artifact != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+    steps:
+      - name: Publish Newman report
+        id: deployment
+        uses: actions/deploy-pages@v4
