@@ -1,0 +1,34 @@
+name: API regression (Newman)
+
+'on':
+  push:
+    branches: [main]
+    paths:
+      - collections/petstore-collection.json
+      - .github/workflows/newman.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run Newman
+        run: |
+          mkdir -p results
+          npx --yes newman@6 run collections/petstore-collection.json \
+            --reporters cli,json \
+            --reporter-json-export results/newman.json
+      - name: Upload Newman JSON report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-report
+          path: results/newman.json
+          if-no-files-found: error
